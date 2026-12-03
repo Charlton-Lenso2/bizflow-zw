@@ -1,5 +1,6 @@
 import { CustomSelect } from "../../../components/ui/CustomSelect";
 import { useEffect, useMemo, useState } from 'react'
+import { createPortal } from 'react-dom'
 import { useParams } from 'react-router-dom'
 import { CreditCard, Printer, Wallet } from 'lucide-react'
 import { Alert } from '../../../components/ui/Alert'
@@ -49,7 +50,7 @@ function isDepositHeld(status: string | null | undefined): boolean {
 }
 
 export function SaleDetailPage() {
-  const { activeBusinessId, businesses } = useBusiness()
+  const { activeBusinessId, businesses, activeBusiness } = useBusiness()
   const { saleId } = useParams()
   const [sale, setSale] = useState<SaleDetailRow | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -83,6 +84,11 @@ export function SaleDetailPage() {
 
     return Math.max(Number(sale.total_amount ?? 0) - paidTotal, 0)
   }, [sale, paymentEntries])
+
+  const totalPaid = paymentEntries.reduce(
+    (sum, entry) => sum + Math.abs(Number(entry.amount ?? 0)),
+    0,
+  )
 
   const loadSale = async () => {
     if (!activeBusinessId || !saleId) {
@@ -243,7 +249,8 @@ export function SaleDetailPage() {
   const canRefundDeposits = ['owner', 'administrator', 'manager'].includes((currentBusinessRole ?? '').toLowerCase())
 
   return (
-    <div className="space-y-6">
+    <>
+      <div className="space-y-6">
       <div className="rounded-[26px] border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900">
         <div className="flex flex-col gap-3 md:flex-row md:items-start md:justify-between">
           <div>
@@ -432,15 +439,7 @@ export function SaleDetailPage() {
       </div>
 
       <div className="rounded-[26px] border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-        <div className="mb-4 flex items-center justify-between gap-3">
-          <h2 className="text-lg font-semibold text-slate-900 dark:text-white">Line items</h2>
-          <Button type="button" variant="secondary" onClick={() => window.print()}>
-            <span className="inline-flex items-center gap-2">
-              <Printer className="h-4 w-4" />
-              Print receipt
-            </span>
-          </Button>
-        </div>
+        <h2 className="mb-4 text-lg font-semibold text-slate-900 dark:text-white">Line items</h2>
         <div className="overflow-x-auto">
           <table className="min-w-full text-left text-sm">
             <thead className="text-slate-500 dark:text-slate-400">
@@ -465,6 +464,19 @@ export function SaleDetailPage() {
             </tbody>
           </table>
         </div>
+      </div>
+
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <p className="text-xs font-semibold uppercase tracking-[0.16em] text-slate-500">Document</p>
+          <h2 className="mt-1 text-lg font-semibold text-slate-900 dark:text-white">Receipt preview</h2>
+        </div>
+        <Button type="button" variant="secondary" onClick={() => window.print()}>
+          <span className="inline-flex items-center gap-2">
+            <Printer className="h-4 w-4" />
+            Print receipt
+          </span>
+        </Button>
       </div>
 
       <div className="rounded-[26px] border border-slate-200 bg-white p-6 shadow-sm dark:border-slate-800 dark:bg-slate-900 print:shadow-none">
@@ -518,5 +530,184 @@ export function SaleDetailPage() {
         </div>
       </div>
     </div>
+      {createPortal(
+        <div className="receipt-print-root" aria-hidden="true">
+          <article className="receipt-paper">
+            <header className="receipt-header">
+              <div className="receipt-brand">
+                {activeBusiness?.logo_url ? (
+                  <img
+                    src={activeBusiness.logo_url}
+                    alt="Business logo"
+                    className="receipt-brand-logo"
+                  />
+                ) : null}
+                <div>
+                  <h1 className="receipt-business-name">
+                    {activeBusiness?.name ?? 'Business'}
+                  </h1>
+                  {activeBusiness?.address ? (
+                    <p className="receipt-muted">{activeBusiness.address}</p>
+                  ) : null}
+                  {activeBusiness?.phone ? (
+                    <p className="receipt-muted">{activeBusiness.phone}</p>
+                  ) : null}
+                </div>
+              </div>
+
+              <div className="receipt-document-title">
+                <p className="receipt-kicker">NON-FISCAL</p>
+                <h2>SALES RECEIPT</h2>
+                <p className="receipt-muted">{getSaleStatusLabel(sale.status)}</p>
+              </div>
+            </header>
+
+            <section className="receipt-meta">
+              <div className="receipt-meta-item receipt-meta-wide">
+                <p className="receipt-label">Receipt number</p>
+                <p className="receipt-meta-value">{sale.sale_number ?? 'Draft sale'}</p>
+              </div>
+              <div className="receipt-meta-item">
+                <p className="receipt-label">Date issued</p>
+                <p className="receipt-meta-value">
+                  {sale.created_at
+                    ? new Date(sale.created_at).toLocaleString('en-GB', {
+                        dateStyle: 'medium',
+                        timeStyle: 'short',
+                      })
+                    : '—'}
+                </p>
+              </div>
+            </section>
+
+            <section className="receipt-customer">
+              <p className="receipt-label">Received from</p>
+              <p className="receipt-customer-name">
+                {sale.customers
+                  ? `${sale.customers.full_name ?? ''} ${sale.customers.business_name ?? ''}`.trim() || 'Customer'
+                  : 'Unknown customer'}
+              </p>
+            </section>
+
+            <section className="receipt-items-section">
+              <h3 className="receipt-section-title">Items purchased</h3>
+              <table className="receipt-items">
+                <thead>
+                  <tr>
+                    <th>Item</th>
+                    <th className="receipt-amount-column">Amount</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {(sale.sale_items ?? []).map((item) => (
+                    <tr key={item.id}>
+                      <td>
+                        <span className="receipt-item-name">
+                          {item.product_name_snapshot ?? 'Product'}
+                        </span>
+                        {item.variant_name_snapshot ? (
+                          <span className="receipt-item-variant">
+                            {item.variant_name_snapshot}
+                          </span>
+                        ) : null}
+                        <span className="receipt-item-meta">
+                          {item.quantity_crates ?? 0} crates × {formatMoney(item.unit_price, sale.currency)}
+                        </span>
+                        {Number(item.discount_amount ?? 0) > 0 ? (
+                          <span className="receipt-item-meta">
+                            Discount: {formatMoney(item.discount_amount, sale.currency)}
+                          </span>
+                        ) : null}
+                      </td>
+                      <td className="receipt-amount-column">
+                        {formatMoney(item.line_total, sale.currency)}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </section>
+
+            <section className="receipt-totals receipt-avoid-break">
+              <div className="receipt-total-row">
+                <span>Subtotal</span>
+                <span>{formatMoney(sale.subtotal, sale.currency)}</span>
+              </div>
+              <div className="receipt-total-row">
+                <span>Discount</span>
+                <span>{formatMoney(sale.discount_amount, sale.currency)}</span>
+              </div>
+              <div className="receipt-total-row receipt-grand-total">
+                <strong>Total</strong>
+                <strong>{formatMoney(sale.total_amount, sale.currency)}</strong>
+              </div>
+              <div className="receipt-total-row">
+                <span>Payment received</span>
+                <span>{formatMoney(totalPaid, sale.currency)}</span>
+              </div>
+              <div className="receipt-total-row receipt-balance">
+                <strong>Balance due</strong>
+                <strong>{formatMoney(outstandingBalance, sale.currency)}</strong>
+              </div>
+            </section>
+
+            {paymentEntries.length > 0 ? (
+              <section className="receipt-payments receipt-avoid-break">
+                <h3 className="receipt-section-title">Payment details</h3>
+                {paymentEntries.map((entry) => (
+                  <div key={entry.id} className="receipt-payment-row">
+                    <div>
+                      <p className="receipt-payment-method">
+                        {String(entry.payment_method ?? 'Payment').replace(/_/g, ' ')}
+                      </p>
+                      <p className="receipt-muted">
+                        {entry.created_at
+                          ? new Date(entry.created_at).toLocaleString('en-GB', {
+                              dateStyle: 'medium',
+                              timeStyle: 'short',
+                            })
+                          : ''}
+                        {entry.reference ? ` · Ref: ${entry.reference}` : ''}
+                      </p>
+                    </div>
+                    <strong>
+                      {formatMoney(Math.abs(Number(entry.amount ?? 0)), sale.currency)}
+                    </strong>
+                  </div>
+                ))}
+              </section>
+            ) : null}
+
+            {(sale.packaging_deposits ?? []).length > 0 ? (
+              <section className="receipt-deposits receipt-avoid-break">
+                <h3 className="receipt-section-title">Packaging deposits</h3>
+                {(sale.packaging_deposits ?? []).map((deposit) => (
+                  <div key={deposit.id} className="receipt-payment-row">
+                    <div>
+                      <p className="receipt-payment-method">
+                        {deposit.packaging_types?.name ?? deposit.packaging_type_name ?? 'Packaging'}
+                      </p>
+                      <p className="receipt-muted">
+                        Quantity: {deposit.quantity_owed ?? 0} · Status: {deposit.status ?? 'Unknown'}
+                      </p>
+                    </div>
+                    <strong>{formatMoney(deposit.amount, deposit.currency)}</strong>
+                  </div>
+                ))}
+                <p className="receipt-muted receipt-deposit-note">
+                  Packaging deposits are recorded separately from the sale balance.
+                </p>
+              </section>
+            ) : null}
+
+            <footer className="receipt-footer">
+              <p className="receipt-thank-you">Thank you for your business.</p>
+              <p>This is a non-fiscal receipt and is not a tax invoice.</p>
+            </footer>
+          </article>
+        </div>,
+        document.body,
+      )}
+    </>
   )
 }

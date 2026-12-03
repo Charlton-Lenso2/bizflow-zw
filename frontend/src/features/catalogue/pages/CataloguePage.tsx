@@ -1,5 +1,5 @@
 import { CustomSelect } from "../../../components/ui/CustomSelect";
-import { useCallback, useEffect, useState, type FormEvent } from 'react'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
 import { Boxes, PackageSearch, Plus } from 'lucide-react'
 import { Alert } from '../../../components/ui/Alert'
 import { Button } from '../../../components/ui/Button'
@@ -14,6 +14,7 @@ import {
   fetchManufacturersForBusiness,
   fetchPackagingTypesForBusiness,
   setProductStatus,
+  setVariantPrice,
   setVariantStatus,
   upsertPackagingRequirement,
   updateProductRecord,
@@ -63,6 +64,7 @@ export function CataloguePage() {
   const [isSavingProduct, setIsSavingProduct] = useState(false)
   const [isSavingVariant, setIsSavingVariant] = useState(false)
   const [isSavingPackaging, setIsSavingPackaging] = useState(false)
+  const [isSavingPrice, setIsSavingPrice] = useState(false)
   const [errorMessage, setErrorMessage] = useState<string | null>(null)
   const [statusMessage, setStatusMessage] = useState<{ type: 'success' | 'error' | 'info'; text: string } | null>(null)
 
@@ -81,6 +83,23 @@ export function CataloguePage() {
     requirementId?: string
     form: PackagingFormState
   } | null>(null)
+
+  const [priceEditor, setPriceEditor] = useState<{
+    variantId: string
+    variantLabel: string
+    selling_price_per_crate: string
+  } | null>(null)
+
+  const priceEditorRef = useRef<HTMLFormElement | null>(null)
+
+  useEffect(() => {
+    if (!priceEditor) return
+
+    priceEditorRef.current?.scrollIntoView({
+      behavior: 'smooth',
+      block: 'center',
+    })
+  }, [priceEditor])
 
   const refreshCatalogue = useCallback(async () => {
     if (!activeBusinessId) {
@@ -332,6 +351,60 @@ export function CataloguePage() {
     }
   }
 
+  const openPriceEditor = (variant: ProductVariant) => {
+    const activeUsdPrice = variant.product_prices?.find(
+      (price) => price.currency === 'USD' && price.is_active === true,
+    )
+
+    setVariantEditor(null)
+    setPackagingEditor(null)
+    setPriceEditor({
+      variantId: variant.id,
+      variantLabel: variant.variant_name ?? variant.flavour ?? 'Selected variant',
+      selling_price_per_crate: activeUsdPrice?.selling_price_per_crate != null
+        ? String(activeUsdPrice.selling_price_per_crate)
+        : '',
+    })
+    setStatusMessage(null)
+  }
+
+  const handleSavePrice = async (event: FormEvent) => {
+    event.preventDefault()
+
+    if (!activeBusinessId || !priceEditor) {
+      setStatusMessage({ type: 'error', text: 'Choose a variant before setting its selling price.' })
+      return
+    }
+
+    const price = Number(priceEditor.selling_price_per_crate)
+    if (!Number.isFinite(price) || price <= 0) {
+      setStatusMessage({ type: 'error', text: 'Selling price must be greater than zero.' })
+      return
+    }
+
+    try {
+      setIsSavingPrice(true)
+      setStatusMessage(null)
+
+      await setVariantPrice(priceEditor.variantId, activeBusinessId, price)
+
+      setStatusMessage({
+        type: 'success',
+        text: 'USD selling price per crate saved successfully.',
+      })
+      setPriceEditor(null)
+      await refreshCatalogue()
+    } catch (error) {
+      console.error('Failed to save variant price', error)
+      setStatusMessage({
+        type: 'error',
+        text: error instanceof Error ? error.message : 'The selling price could not be saved.',
+      })
+    } finally {
+      setIsSavingPrice(false)
+    }
+  }
+
   const openPackagingEditor = (variant: ProductVariant, requirement?: PackagingRequirement) => {
     setPackagingEditor({
       variantId: variant.id,
@@ -548,8 +621,62 @@ export function CataloguePage() {
             onAddVariant={openVariantEditor}
             onEditVariant={(product, variant) => openVariantEditor(product.id, variant)}
             onToggleVariantStatus={handleToggleVariantStatus}
+            onSetPrice={openPriceEditor}
             onManagePackaging={openPackagingEditor}
           />
+
+          {priceEditor ? (
+            <form
+              ref={priceEditorRef}
+              className="rounded-3xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900"
+              onSubmit={handleSavePrice}
+            >
+              <div className="flex items-center justify-between gap-3">
+                <div>
+                  <p className="text-[11px] font-semibold uppercase tracking-[0.18em] text-slate-500 dark:text-slate-400">
+                    USD selling price
+                  </p>
+                  <h3 className="mt-2 text-xl font-semibold text-slate-900 dark:text-white">
+                    Set price per crate
+                  </h3>
+                  <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
+                    {priceEditor.variantLabel}
+                  </p>
+                </div>
+                <Button type="button" variant="secondary" onClick={() => setPriceEditor(null)}>
+                  Close
+                </Button>
+              </div>
+
+              <div className="mt-5 max-w-md">
+                <Input
+                  label="Selling price per crate (USD)"
+                  type="number"
+                  min="0.01"
+                  step="0.01"
+                  inputMode="decimal"
+                  value={priceEditor.selling_price_per_crate}
+                  onChange={(event) =>
+                    setPriceEditor((current) => current ? {
+                      ...current,
+                      selling_price_per_crate: event.target.value,
+                    } : current)
+                  }
+                  placeholder="7.00"
+                  required
+                />
+                <p className="mt-2 text-xs text-slate-500 dark:text-slate-400">
+                  This updates the USD price only. Existing ZWG prices are not changed.
+                </p>
+              </div>
+
+              <div className="mt-5 flex flex-wrap gap-3">
+                <Button type="submit" variant="primary" isLoading={isSavingPrice}>
+                  Save USD price
+                </Button>
+              </div>
+            </form>
+          ) : null}
 
           {variantEditor ? (
             <form

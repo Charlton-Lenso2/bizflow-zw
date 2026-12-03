@@ -33,6 +33,9 @@ const movementTypeOptions = [
   ...Object.entries(MOVEMENT_LABELS).map(([value, label]) => ({ value, label })),
 ] as const
 
+const STOCK_PAGE_SIZE = 8
+const MOVEMENT_PAGE_SIZE = 8
+
 const formatDateTime = (value: string | null) => {
   if (!value) {
     return 'No movement yet'
@@ -61,6 +64,8 @@ export function InventoryPage() {
   const [statusFilter, setStatusFilter] = useState<(typeof statusOptions)[number]['value']>('all')
   const [movementFilter, setMovementFilter] = useState<(typeof movementTypeOptions)[number]['value']>('all')
   const [movementVariantFilter, setMovementVariantFilter] = useState<string>('all')
+  const [stockPage, setStockPage] = useState(0)
+  const [movementPage, setMovementPage] = useState(0)
   const [selectedVariantId, setSelectedVariantId] = useState<string | null>(null)
   const [openingForm, setOpeningForm] = useState<{ variantId: string; quantity: string; notes: string }>({
     variantId: '',
@@ -93,6 +98,8 @@ export function InventoryPage() {
       queueMicrotask(() => {
         setSuccessMessage(null)
         setMovementVariantFilter('all')
+        setStockPage(0)
+        setMovementPage(0)
         setIsOpeningConfirmationVisible(false)
         setIsAdjustmentConfirmationVisible(false)
       })
@@ -194,6 +201,13 @@ export function InventoryPage() {
     })
   }, [overview, stockSearchTerm, statusFilter])
 
+  const stockPageCount = Math.max(1, Math.ceil(filteredRows.length / STOCK_PAGE_SIZE))
+  const safeStockPage = Math.min(stockPage, stockPageCount - 1)
+  const paginatedRows = filteredRows.slice(
+    safeStockPage * STOCK_PAGE_SIZE,
+    (safeStockPage + 1) * STOCK_PAGE_SIZE,
+  )
+
   const filteredMovements = useMemo(() => {
     const base =
       movementVariantFilter === 'all'
@@ -211,6 +225,13 @@ export function InventoryPage() {
       return matchesType && matchesSearch
     })
   }, [movementFilter, movementSearchTerm, movementVariantFilter, movements])
+
+  const movementPageCount = Math.max(1, Math.ceil(filteredMovements.length / MOVEMENT_PAGE_SIZE))
+  const safeMovementPage = Math.min(movementPage, movementPageCount - 1)
+  const paginatedMovements = filteredMovements.slice(
+    safeMovementPage * MOVEMENT_PAGE_SIZE,
+    (safeMovementPage + 1) * MOVEMENT_PAGE_SIZE,
+  )
 
   const selectedVariant = overview?.rows.find((row) => row.id === selectedVariantId) ?? null
   const selectedVariantMovements = useMemo(
@@ -386,6 +407,7 @@ export function InventoryPage() {
 
   const variantOptions = overview?.rows ?? []
 
+
   return (
     <div className="space-y-6">
       <header className="flex flex-col gap-4 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900 md:flex-row md:items-center md:justify-between">
@@ -447,7 +469,7 @@ export function InventoryPage() {
 
       {overview && overview.rows.length > 0 ? (
         <div className="grid gap-6 xl:grid-cols-[1.7fr_1fr]">
-          <section className="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+          <section className="xl:col-start-1 xl:row-start-1 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
             <div className="mb-4 flex flex-col gap-3 md:flex-row md:items-center md:justify-between">
               <div>
                 <p className="text-xs font-semibold uppercase tracking-[0.18em] text-slate-500 dark:text-slate-400">Stock ledger</p>
@@ -457,17 +479,19 @@ export function InventoryPage() {
                 <Input
                   aria-label="Search stock"
                   value={stockSearchTerm}
-                  onChange={(event) => setStockSearchTerm(event.target.value)}
+                  onChange={(event) => {
+                    setStockSearchTerm(event.target.value)
+                    setStockPage(0)
+                  }}
                   placeholder="Search stock"
                   className="min-w-[180px]"
                 />
                 <CustomSelect
   value={statusFilter}
-  onChange={(value) =>
-    setStatusFilter(
-      value as (typeof statusOptions)[number]["value"],
-    )
-  }
+  onChange={(value) => {
+    setStatusFilter(value as (typeof statusOptions)[number]["value"])
+    setStockPage(0)
+  }}
   variant="filter"
   ariaLabel="Filter inventory by stock status"
   options={statusOptions.map((option) => ({
@@ -478,7 +502,7 @@ export function InventoryPage() {
               </div>
             </div>
 
-            <div className="overflow-x-auto">
+            <div className="hidden overflow-x-auto lg:block">
               <table className="min-w-full divide-y divide-slate-200 text-left dark:divide-slate-700">
                 <thead>
                   <tr className="text-xs uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">
@@ -491,7 +515,7 @@ export function InventoryPage() {
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200 dark:divide-slate-700">
-                  {filteredRows.map((row) => (
+                  {paginatedRows.map((row) => (
                     <tr key={row.id} className={selectedVariantId === row.id ? 'bg-slate-50 dark:bg-slate-800/80' : undefined}>
                       <td className="py-3 pr-3">
                         <div className="font-medium text-slate-900 dark:text-white">{row.product_name}</div>
@@ -534,10 +558,207 @@ export function InventoryPage() {
                 </tbody>
               </table>
             </div>
+
+            <div className="space-y-3 lg:hidden">
+              {paginatedRows.map((row) => (
+                <article
+                  key={row.id}
+                  className={`rounded-2xl border p-4 ${
+                    selectedVariantId === row.id
+                      ? 'border-blue-300 bg-blue-50/70 dark:border-blue-700 dark:bg-blue-950/30'
+                      : 'border-slate-200 bg-slate-50 dark:border-slate-700 dark:bg-slate-800/60'
+                  }`}
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <h3 className="break-words font-semibold text-slate-900 dark:text-white">{row.product_name}</h3>
+                      {row.brand ? <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">{row.brand}</p> : null}
+                      <p className="mt-1 break-words text-sm text-slate-600 dark:text-slate-300">
+                        {getVariantSummaryLabel(row.variant_name, row.flavour, row.bottle_size_ml)}
+                      </p>
+                    </div>
+                    <span
+                      className={`shrink-0 rounded-full px-2 py-1 text-[11px] font-semibold capitalize ${
+                        row.status === 'in-stock'
+                          ? 'bg-emerald-100 text-emerald-700 dark:bg-emerald-900/40 dark:text-emerald-200'
+                          : row.status === 'low-stock'
+                            ? 'bg-amber-100 text-amber-700 dark:bg-amber-900/40 dark:text-amber-200'
+                            : 'bg-red-100 text-red-700 dark:bg-red-900/40 dark:text-red-200'
+                      }`}
+                    >
+                      {row.status.replace('-', ' ')}
+                    </span>
+                  </div>
+
+                  <div className="mt-4 grid grid-cols-2 gap-3 border-t border-slate-200 pt-3 dark:border-slate-700">
+                    <div>
+                      <p className="text-xs text-slate-500 dark:text-slate-400">Current stock</p>
+                      <p className="mt-1 font-semibold text-slate-900 dark:text-white">{row.quantity_crates} crates</p>
+                    </div>
+                    <div className="min-w-0">
+                      <p className="text-xs text-slate-500 dark:text-slate-400">Last movement</p>
+                      <p className="mt-1 break-words text-sm text-slate-700 dark:text-slate-300">{formatDateTime(row.last_movement_at)}</p>
+                    </div>
+                  </div>
+
+                  <div className="mt-4 flex flex-wrap gap-2">
+                    <Button type="button" variant="ghost" onClick={() => setSelectedVariantId(row.id)} className="flex-1 px-3 py-2 text-xs">
+                      View details
+                    </Button>
+                    {canWriteInventory ? (
+                      <Button type="button" variant="secondary" onClick={() => setAdjustmentForm({ variantId: row.id, direction: 'increase', quantity: '', notes: '' })} className="flex-1 px-3 py-2 text-xs">
+                        Adjust stock
+                      </Button>
+                    ) : null}
+                  </div>
+                </article>
+              ))}
+            </div>
+
+            {filteredRows.length === 0 ? (
+              <p className="mt-4 text-sm text-slate-500 dark:text-slate-400">
+                No stock matches your search or selected filters.
+              </p>
+            ) : null}
+
+            <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-xs text-slate-500 dark:text-slate-400" aria-live="polite">
+                Showing {filteredRows.length === 0 ? 0 : safeStockPage * STOCK_PAGE_SIZE + 1}–{Math.min((safeStockPage + 1) * STOCK_PAGE_SIZE, filteredRows.length)} of {filteredRows.length} variants
+              </p>
+
+              {filteredRows.length > STOCK_PAGE_SIZE ? (
+                <div className="flex items-center gap-2">
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="px-3 py-1.5 text-xs"
+                    disabled={safeStockPage === 0}
+                    onClick={() => setStockPage(Math.max(0, safeStockPage - 1))}
+                  >
+                    Previous
+                  </Button>
+                  <span className="text-xs tabular-nums text-slate-500 dark:text-slate-400">
+                    {safeStockPage + 1} / {stockPageCount}
+                  </span>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    className="px-3 py-1.5 text-xs"
+                    disabled={safeStockPage >= stockPageCount - 1}
+                    onClick={() => setStockPage(safeStockPage + 1)}
+                  >
+                    Next
+                  </Button>
+                </div>
+              ) : null}
+            </div>
           </section>
 
-          <aside className="space-y-6">
-            <section className="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+    {canWriteInventory ? (
+            <section className="xl:col-start-1 xl:row-start-2 w-full xl:max-w-4xl">
+              <div className="h-full rounded-3xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+                <div className="flex items-center gap-2 text-slate-700 dark:text-slate-200">
+                  <ArrowUpCircle className="h-4 w-4" />
+                  <h3 className="text-base font-semibold">Opening stock</h3>
+                </div>
+
+                <form className="mt-4 space-y-4" onSubmit={handleOpeningStockSubmit}>
+                  <label className="block space-y-2 text-sm text-slate-700 dark:text-slate-200">
+                    <span className="font-medium">Product variant</span>
+                    <CustomSelect
+      value={openingForm.variantId}
+      onChange={(value) =>
+        setOpeningForm((current) => ({
+          ...current,
+          variantId: value,
+        }))
+      }
+      placeholder="Choose a variant"
+      searchable
+      searchPlaceholder="Search product variants..."
+      options={[
+        { value: "", label: "Choose a variant" },
+        ...variantOptions.map((variant) => ({
+          value: variant.id,
+          label: `${variant.product_name} · ${getVariantSummaryLabel(
+            variant.variant_name,
+            variant.flavour,
+            variant.bottle_size_ml,
+          )}`,
+        })),
+      ]}
+    />
+                  </label>
+
+                  <Input
+                    label="Quantity in crates"
+                    type="number"
+                    min="1"
+                    step="1"
+                    value={openingForm.quantity}
+                    onChange={(event) => setOpeningForm((current) => ({ ...current, quantity: event.target.value }))}
+                  />
+
+                  <label className="block space-y-2 text-sm text-slate-700 dark:text-slate-200">
+                    <span className="font-medium">Notes</span>
+                    <textarea
+                      value={openingForm.notes}
+                      onChange={(event) => setOpeningForm((current) => ({ ...current, notes: event.target.value }))}
+                      rows={3}
+                      placeholder="Optional notes for the opening stock record"
+                      className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-slate-900 shadow-sm outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
+                    />
+                  </label>
+
+                  <Alert variant="info" title="Opening stock guidance">
+                    Opening stock should be entered once for a variant. Later corrections must use stock adjustments instead of another opening-stock entry.
+                  </Alert>
+
+                  <Button
+                    type="submit"
+                    variant="primary"
+                    isLoading={isSubmittingOpening}
+                    className="w-full"
+                    disabled={!openingForm.variantId || !openingForm.quantity || isSubmittingOpening}
+                  >
+                    {isOpeningConfirmationVisible ? 'Confirm opening stock' : 'Save opening stock'}
+                  </Button>
+
+                  {isOpeningConfirmationVisible ? (
+                    <div className="space-y-3 rounded-2xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-900/20 dark:text-amber-100">
+                      <div>
+                        <p className="font-medium">Confirm this opening stock entry</p>
+                        <p className="mt-1">
+                          {(() => {
+                            const variant = variantOptions.find((item) => item.id === openingForm.variantId)
+                            if (!variant) {
+                              return 'Selected variant'
+                            }
+
+                            return `${variant.product_name} · ${getVariantSummaryLabel(variant.variant_name, variant.flavour, variant.bottle_size_ml)}`
+                          })()}
+                        </p>
+                        <p className="mt-1">Quantity: {openingForm.quantity} crates</p>
+                        <p className="mt-1">This records the initial stock and should only be done once for the variant.</p>
+                        {openingForm.notes.trim() ? <p className="mt-1">Notes: {openingForm.notes.trim()}</p> : null}
+                      </div>
+                      <Button
+                        type="button"
+                        variant="ghost"
+                        className="w-full"
+                        onClick={() => setIsOpeningConfirmationVisible(false)}
+                        disabled={isSubmittingOpening}
+                      >
+                        Keep editing
+                      </Button>
+                    </div>
+                  ) : null}
+                </form>
+              </div>
+            </section>
+          ) : null}
+
+            <section className="xl:col-start-2 xl:row-start-1 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
               <div className="flex items-center gap-2 text-slate-700 dark:text-slate-200">
                 <PackageSearch className="h-4 w-4" />
                 <h3 className="text-base font-semibold">Stock detail</h3>
@@ -589,7 +810,7 @@ export function InventoryPage() {
             </section>
 
             {canWriteInventory ? (
-              <section className="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
+              <section className="xl:col-start-2 xl:row-start-2 rounded-3xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
                 <div className="flex items-center gap-2 text-slate-700 dark:text-slate-200">
                   <ArrowUpCircle className="h-4 w-4" />
                   <h3 className="text-base font-semibold">Adjust stock</h3>
@@ -714,112 +935,7 @@ export function InventoryPage() {
                 </form>
               </section>
             ) : null}
-          </aside>
         </div>
-      ) : null}
-
-      {canWriteInventory ? (
-        <section className="grid gap-6 xl:grid-cols-2">
-          <div className="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
-            <div className="flex items-center gap-2 text-slate-700 dark:text-slate-200">
-              <ArrowUpCircle className="h-4 w-4" />
-              <h3 className="text-base font-semibold">Opening stock</h3>
-            </div>
-
-            <form className="mt-4 space-y-4" onSubmit={handleOpeningStockSubmit}>
-              <label className="block space-y-2 text-sm text-slate-700 dark:text-slate-200">
-                <span className="font-medium">Product variant</span>
-                <CustomSelect
-  value={openingForm.variantId}
-  onChange={(value) =>
-    setOpeningForm((current) => ({
-      ...current,
-      variantId: value,
-    }))
-  }
-  placeholder="Choose a variant"
-  searchable
-  searchPlaceholder="Search product variants..."
-  options={[
-    { value: "", label: "Choose a variant" },
-    ...variantOptions.map((variant) => ({
-      value: variant.id,
-      label: `${variant.product_name} · ${getVariantSummaryLabel(
-        variant.variant_name,
-        variant.flavour,
-        variant.bottle_size_ml,
-      )}`,
-    })),
-  ]}
-/>
-              </label>
-
-              <Input
-                label="Quantity in crates"
-                type="number"
-                min="1"
-                step="1"
-                value={openingForm.quantity}
-                onChange={(event) => setOpeningForm((current) => ({ ...current, quantity: event.target.value }))}
-              />
-
-              <label className="block space-y-2 text-sm text-slate-700 dark:text-slate-200">
-                <span className="font-medium">Notes</span>
-                <textarea
-                  value={openingForm.notes}
-                  onChange={(event) => setOpeningForm((current) => ({ ...current, notes: event.target.value }))}
-                  rows={3}
-                  placeholder="Optional notes for the opening stock record"
-                  className="w-full rounded-xl border border-slate-200 bg-white px-3 py-2.5 text-slate-900 shadow-sm outline-none transition focus:border-slate-400 focus:ring-2 focus:ring-slate-100 dark:border-slate-700 dark:bg-slate-800 dark:text-white"
-                />
-              </label>
-
-              <Alert variant="info" title="Opening stock guidance">
-                Opening stock should be entered once for a variant. Later corrections must use stock adjustments instead of another opening-stock entry.
-              </Alert>
-
-              <Button
-                type="submit"
-                variant="primary"
-                isLoading={isSubmittingOpening}
-                className="w-full"
-                disabled={!openingForm.variantId || !openingForm.quantity || isSubmittingOpening}
-              >
-                {isOpeningConfirmationVisible ? 'Confirm opening stock' : 'Save opening stock'}
-              </Button>
-
-              {isOpeningConfirmationVisible ? (
-                <div className="space-y-3 rounded-2xl border border-amber-200 bg-amber-50 p-3 text-sm text-amber-900 dark:border-amber-800 dark:bg-amber-900/20 dark:text-amber-100">
-                  <div>
-                    <p className="font-medium">Confirm this opening stock entry</p>
-                    <p className="mt-1">
-                      {(() => {
-                        const variant = variantOptions.find((item) => item.id === openingForm.variantId)
-                        if (!variant) {
-                          return 'Selected variant'
-                        }
-
-                        return `${variant.product_name} · ${getVariantSummaryLabel(variant.variant_name, variant.flavour, variant.bottle_size_ml)}`
-                      })()}
-                    </p>
-                    <p className="mt-1">Quantity: {openingForm.quantity} crates</p>
-                    <p className="mt-1">This records the initial stock and should only be done once for the variant.</p>
-                    {openingForm.notes.trim() ? <p className="mt-1">Notes: {openingForm.notes.trim()}</p> : null}
-                  </div>
-                  <Button
-                    type="button"
-                    variant="ghost"
-                    className="w-full"
-                    onClick={() => setIsOpeningConfirmationVisible(false)}
-                    disabled={isSubmittingOpening}
-                  >
-                    Keep editing
-                  </Button>
-                </div>
-              ) : null}
-            </form>
-          </div>
-        </section>
       ) : null}
 
       <section className="rounded-3xl border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900">
@@ -832,13 +948,19 @@ export function InventoryPage() {
           <Input
             aria-label="Search movements"
             value={movementSearchTerm}
-            onChange={(event) => setMovementSearchTerm(event.target.value)}
+            onChange={(event) => {
+              setMovementSearchTerm(event.target.value)
+              setMovementPage(0)
+            }}
             placeholder="Search history"
             className="min-w-[160px]"
           />
           <CustomSelect
   value={movementVariantFilter}
-  onChange={setMovementVariantFilter}
+  onChange={(value) => {
+    setMovementVariantFilter(value)
+    setMovementPage(0)
+  }}
   variant="filter"
   ariaLabel="Filter movements by variant"
   placeholder="All variants"
@@ -858,11 +980,10 @@ export function InventoryPage() {
 />
           <CustomSelect
   value={movementFilter}
-  onChange={(value) =>
-    setMovementFilter(
-      value as (typeof movementTypeOptions)[number]["value"],
-    )
-  }
+  onChange={(value) => {
+    setMovementFilter(value as (typeof movementTypeOptions)[number]["value"])
+    setMovementPage(0)
+  }}
   variant="filter"
   ariaLabel="Filter by movement type"
   options={movementTypeOptions.map((option) => ({
@@ -874,7 +995,7 @@ export function InventoryPage() {
 
         <div className="mt-4 space-y-3">
           {filteredMovements.length > 0 ? (
-            filteredMovements.slice(0, 12).map((movement) => (
+            paginatedMovements.map((movement) => (
               <div key={movement.id} className="rounded-2xl border border-slate-200 bg-slate-50 p-3 dark:border-slate-700 dark:bg-slate-800/80">
                 <div className="flex items-center justify-between gap-3">
                   <div>
@@ -896,8 +1017,42 @@ export function InventoryPage() {
               </div>
             ))
           ) : (
-            <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">No movement history matches the selected filters.</p>
+            <p className="mt-2 text-sm text-slate-500 dark:text-slate-400">
+              No movement history matches the selected filters.
+            </p>
           )}
+        </div>
+
+        <div className="mt-4 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+          <p className="text-xs text-slate-500 dark:text-slate-400" aria-live="polite">
+            Showing {filteredMovements.length === 0 ? 0 : safeMovementPage * MOVEMENT_PAGE_SIZE + 1}–{Math.min((safeMovementPage + 1) * MOVEMENT_PAGE_SIZE, filteredMovements.length)} of {filteredMovements.length} movements
+          </p>
+
+          {filteredMovements.length > MOVEMENT_PAGE_SIZE ? (
+            <div className="flex items-center gap-2">
+              <Button
+                type="button"
+                variant="ghost"
+                className="px-3 py-1.5 text-xs"
+                disabled={safeMovementPage === 0}
+                onClick={() => setMovementPage(Math.max(0, safeMovementPage - 1))}
+              >
+                Previous
+              </Button>
+              <span className="text-xs tabular-nums text-slate-500 dark:text-slate-400">
+                {safeMovementPage + 1} / {movementPageCount}
+              </span>
+              <Button
+                type="button"
+                variant="ghost"
+                className="px-3 py-1.5 text-xs"
+                disabled={safeMovementPage >= movementPageCount - 1}
+                onClick={() => setMovementPage(safeMovementPage + 1)}
+              >
+                Next
+              </Button>
+            </div>
+          ) : null}
         </div>
       </section>
     </div>

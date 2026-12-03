@@ -29,6 +29,7 @@ type CatalogueListProps = {
   onAddVariant: (productId: string) => void
   onEditVariant: (product: ProductCatalogueItem, variant: ProductVariant) => void
   onToggleVariantStatus: (variantId: string, isActive: boolean) => void
+  onSetPrice: (variant: ProductVariant) => void
   onManagePackaging: (variant: ProductVariant, requirement?: PackagingRequirement) => void
 }
 
@@ -39,6 +40,7 @@ export function CatalogueList({
   onAddVariant,
   onEditVariant,
   onToggleVariantStatus,
+  onSetPrice,
   onManagePackaging,
 }: CatalogueListProps) {
   if (products.length === 0) {
@@ -130,6 +132,9 @@ export function CatalogueList({
               ) : (
                 variants.map((variant) => {
                   const prices = Array.isArray(variant.product_prices) ? variant.product_prices : []
+                  const hasActiveUsdPrice = prices.some(
+                    (price) => price.currency === 'USD' && price.is_active === true,
+                  )
                   const packaging = Array.isArray(variant.product_packaging) ? variant.product_packaging : []
 
                   return (
@@ -168,6 +173,9 @@ export function CatalogueList({
                               onClick={() => onToggleVariantStatus(variant.id, variant.is_active === false)}
                             >
                               {variant.is_active === false ? 'Activate' : 'Deactivate'}
+                            </Button>
+                            <Button type="button" variant="secondary" onClick={() => onSetPrice(variant)}>
+                              {hasActiveUsdPrice ? 'Update price' : 'Set price'}
                             </Button>
                             <Button type="button" variant="secondary" onClick={() => onManagePackaging(variant)}>
                               Packaging

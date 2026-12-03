@@ -7,7 +7,9 @@ import {
   BarChart3,
   Boxes,
   Check,
+  ChevronDown,
   Copy,
+  Database,
   History,
   Package,
   Plus,
@@ -228,6 +230,8 @@ function renderDataValue(value: unknown, depth = 0): ReactNode {
 }
 
 function MessageData({ data }: { data: unknown }) {
+  const [expanded, setExpanded] = useState(false);
+
   if (data === null || data === undefined) {
     return null;
   }
@@ -244,22 +248,44 @@ function MessageData({ data }: { data: unknown }) {
     return null;
   }
 
+  const sourceCount = Array.isArray(data) ? data.length : 1;
+
   return (
-    <div className="mt-4 overflow-hidden rounded-xl border border-border bg-slate-50 dark:bg-slate-900/70">
-      <div className="flex items-center gap-2 border-b border-border px-4 py-3">
-        <Activity
-          size={15}
-          className="text-primary"
+    <div className="mt-3 overflow-hidden rounded-xl border border-border bg-slate-50/70 dark:bg-slate-900/50">
+      <button
+        type="button"
+        onClick={() => setExpanded((previous) => !previous)}
+        aria-expanded={expanded}
+        className="flex w-full items-center justify-between gap-3 px-3.5 py-3 text-left transition hover:bg-slate-100/80 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-primary dark:hover:bg-slate-800/70"
+      >
+        <span className="flex min-w-0 items-center gap-2.5">
+          <span className="flex h-8 w-8 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+            <Database size={15} />
+          </span>
+
+          <span className="min-w-0">
+            <span className="block text-xs font-semibold text-slate-700 dark:text-slate-200">
+              Business data used
+            </span>
+            <span className="mt-0.5 block text-[11px] text-slate-500 dark:text-slate-400">
+              {sourceCount} data {sourceCount === 1 ? "source" : "sources"} · Verified records
+            </span>
+          </span>
+        </span>
+
+        <ChevronDown
+          size={16}
+          className={`shrink-0 text-slate-400 transition-transform duration-200 ${
+            expanded ? "rotate-180" : ""
+          }`}
         />
+      </button>
 
-        <h4 className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-          Supporting business data
-        </h4>
-      </div>
-
-      <div className="p-4 text-sm text-slate-700 dark:text-slate-300">
-        {renderDataValue(data)}
-      </div>
+      {expanded && (
+        <div className="border-t border-border p-3.5 text-sm text-slate-700 dark:text-slate-300 sm:p-4">
+          {renderDataValue(data)}
+        </div>
+      )}
     </div>
   );
 }
@@ -568,7 +594,7 @@ export function AiChatInterface({
             </div>
           </div>
         ) : (
-          <div className="mx-auto w-full max-w-4xl space-y-7">
+          <div className="mx-auto w-full max-w-6xl space-y-7">
             {messages.map((message: AiMessage) => (
               <div
                 key={message.id}
@@ -598,11 +624,11 @@ export function AiChatInterface({
                   </div>
 
                   <div
-                    className={`inline-block rounded-2xl px-4 py-3 text-left text-sm leading-7 shadow-sm ${
+                    className={
                       message.role === "user"
-                        ? "rounded-tr-sm text-white"
-                        : "rounded-tl-sm border border-border bg-white text-slate-800 dark:bg-slate-800 dark:text-slate-200"
-                    }`}
+                        ? "inline-block rounded-2xl rounded-tr-sm px-4 py-3 text-left text-sm leading-7 text-white shadow-sm"
+                        : "block px-0 py-1 text-left text-[15px] leading-7 text-slate-700 dark:text-slate-200"
+                    }
                     style={
                       message.role === "user"
                         ? {
@@ -661,7 +687,7 @@ export function AiChatInterface({
       )}
 
       <div className="shrink-0 border-t border-border bg-white p-3 dark:bg-slate-900 sm:px-6 sm:py-4">
-        <form onSubmit={handleSubmit} className="mx-auto max-w-4xl">
+        <form onSubmit={handleSubmit} className="mx-auto w-full max-w-6xl">
           <div className="flex items-end gap-2 rounded-2xl border border-border bg-slate-50 p-2 transition focus-within:border-primary/50 focus-within:ring-2 focus-within:ring-primary/10 dark:bg-slate-800/80">
             <textarea
               ref={textareaRef}
