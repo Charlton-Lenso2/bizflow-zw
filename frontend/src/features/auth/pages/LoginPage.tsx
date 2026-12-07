@@ -134,6 +134,11 @@ export function LoginPage() {
         </div>
       </form>
 
+      <div className="mt-5 flex justify-center gap-4 text-xs text-slate-500">
+        <Link to="/privacy" className="hover:text-blue-600 hover:underline">Privacy Policy</Link>
+        <Link to="/terms" className="hover:text-blue-600 hover:underline">Terms of Service</Link>
+      </div>
+
       <p className="mt-7 text-center text-sm text-[var(--app-foreground-muted)]">
         New to BizFlow?{" "}
         <Link

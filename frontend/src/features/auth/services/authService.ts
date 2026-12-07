@@ -15,6 +15,9 @@ export async function signUpWithEmail(input: SignUpInput) {
     options: {
       data: {
         full_name: input.fullName,
+        privacy_policy_version: "1.0",
+        terms_version: "1.0",
+        legal_accepted_at: input.privacyAcceptedAt,
       },
     },
   })

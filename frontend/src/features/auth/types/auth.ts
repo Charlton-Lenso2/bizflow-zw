@@ -17,6 +17,7 @@ export type SignInInput = {
 
 export type SignUpInput = SignInInput & {
   fullName: string;
+  privacyAcceptedAt: string;
 };
 
 export type AuthResult = {

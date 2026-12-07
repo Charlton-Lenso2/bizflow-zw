@@ -17,6 +17,7 @@ export function SignupPage() {
   const [fullName, setFullName] = useState("");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
+  const [acceptedPolicies, setAcceptedPolicies] = useState(false);
   const [error, setError] = useState("");
   const [successMessage, setSuccessMessage] = useState("");
   const [isSubmitting, setIsSubmitting] = useState(false);
@@ -93,6 +94,12 @@ export function SignupPage() {
 
   const handleSubmit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
+
+    if (!acceptedPolicies) {
+      setError("You must agree to the Terms of Service and acknowledge the Privacy Policy before creating an account.");
+      return;
+    }
+
     setError("");
     setSuccessMessage("");
     setIsSubmitting(true);
@@ -103,6 +110,7 @@ export function SignupPage() {
         fullName: fullName.trim(),
         email: email.trim(),
         password,
+        privacyAcceptedAt: new Date().toISOString(),
       });
 
       if (result.error) {
@@ -274,6 +282,23 @@ export function SignupPage() {
           </div>
         </div>
 
+        <div className="flex items-start gap-3 text-sm leading-6 text-slate-600 dark:text-slate-300">
+          <input
+            id="legal-consent"
+            type="checkbox"
+            checked={acceptedPolicies}
+            onChange={(event) => setAcceptedPolicies(event.target.checked)}
+            required
+            className="mt-1 h-4 w-4 shrink-0 accent-blue-600"
+          />
+          <label htmlFor="legal-consent">
+            I have read and agree to the{" "}
+            <Link to="/terms" className="font-semibold text-blue-600 underline">Terms of Service</Link>
+            {" "}and acknowledge the{" "}
+            <Link to="/privacy" className="font-semibold text-blue-600 underline">Privacy Policy</Link>.
+          </label>
+        </div>
+
         <Button
           type="submit"
           className="w-full !rounded-xl !py-3"
@@ -282,10 +307,6 @@ export function SignupPage() {
           Create your account
         </Button>
 
-        <p className="text-center text-xs leading-5 text-slate-400">
-          By creating an account, you agree to use BizFlow responsibly to manage
-          your business operations.
-        </p>
       </form>
 
       <p className="mt-6 text-center text-sm text-slate-500">

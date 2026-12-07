@@ -1,6 +1,7 @@
 import type { ReactNode } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import { LandingPage } from "../features/landing/pages/LandingPage";
+import { LegalPage } from "../features/legal/pages/LegalPage";
 import { LoginPage } from "../features/auth/pages/LoginPage";
 import { SignupPage } from "../features/auth/pages/SignupPage";
 import { BusinessOnboardingPage } from "../features/business/pages/BusinessOnboardingPage";
@@ -41,6 +42,8 @@ export function AppRouter() {
   return (
     <Routes>
       <Route path="/" element={<LandingPage />} />
+      <Route path="/privacy" element={<LegalPage />} />
+      <Route path="/terms" element={<LegalPage />} />
       <Route
         path="/login"
         element={
